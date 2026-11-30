@@ -282,7 +282,7 @@ export function Settings({
         <div className="setting-row">
           <div className="setting-row-text">
             <span className="setting-row-label">Retention</span>
-            <span className="setting-row-hint">Synced sessions</span>
+            <span className="setting-row-hint">Synced and too-short sessions</span>
           </div>
           <div className="setting-row-control">
             <select
@@ -294,7 +294,7 @@ export function Settings({
                   retentionAckedDays: Number(e.target.value),
                 })
               }
-              aria-label="Retention for synced sessions"
+              aria-label="Retention for synced and too-short sessions"
             >
               <option value={7}>7 days</option>
               <option value={30}>30 days</option>

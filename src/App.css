@@ -535,6 +535,46 @@ body::after {
   color: var(--ink);
 }
 
+.btn-danger {
+  background-color: var(--danger);
+  color: var(--bg-0);
+  border-color: var(--danger);
+}
+
+.btn-danger:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+.dialog-actions .btn-danger:first-child {
+  margin-right: auto;
+}
+
+.btn-danger-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  background-color: transparent;
+  color: var(--danger);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 35%, var(--line));
+}
+
+.btn-danger-ghost:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--danger) 12%, transparent);
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+
+.count-chip {
+  min-width: 1.15rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--danger) 22%, transparent);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15rem;
+  text-align: center;
+}
+
 .hatch-btn {
   display: block;
   width: 100%;

@@ -54,6 +54,10 @@ pub enum PersistCmd {
         session_id: String,
         reply: tokio::sync::oneshot::Sender<Result<(), String>>,
     },
+    DeleteTooShort {
+        session_id: Option<String>,
+        reply: tokio::sync::oneshot::Sender<Result<(), String>>,
+    },
 }
 
 #[derive(Debug, Clone, Default)]
@@ -336,7 +340,7 @@ async fn persist_loop(
                 if purge_ticks >= 30 {
                     purge_ticks = 0;
                     let days = state.config.read().await.retention_acked_days;
-                    let _ = timed(db.purge_synced(days)).await;
+                    let _ = timed(db.purge_expired(days)).await;
                 }
             }
         }
@@ -533,6 +537,17 @@ async fn handle_cmd(
                     return Err(PersistError::Poison(e));
                 }
                 Err(PersistError::PathChanged) => return Err(PersistError::PathChanged),
+            }
+        }
+        PersistCmd::DeleteTooShort { session_id, reply } => {
+            match timeout(DB_OP_TIMEOUT, db.delete_too_short(session_id.as_deref())).await {
+                Ok(res) => {
+                    let _ = reply.send(res.map(|_| ()));
+                }
+                Err(_) => {
+                    let _ = reply.send(Err("persist timeout".into()));
+                    return Err(PersistError::Poison("db op timeout".into()));
+                }
             }
         }
         PersistCmd::ForcePush { session_id, reply } => {

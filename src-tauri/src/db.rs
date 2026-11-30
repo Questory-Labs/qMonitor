@@ -473,9 +473,9 @@ impl TursoDb {
         Ok(0)
     }
 
-    pub async fn purge_synced(&self, older_than_days: u32) -> Result<u64, String> {
+    pub async fn purge_expired(&self, older_than_days: u32) -> Result<u64, String> {
         let cutoff = (Utc::now() - Duration::days(older_than_days as i64)).to_rfc3339();
-        let n = self
+        let synced = self
             .conn
             .execute(
                 r#"DELETE FROM sessions WHERE push_status='synced' AND acked_at IS NOT NULL AND acked_at < ?"#,
@@ -483,6 +483,40 @@ impl TursoDb {
             )
             .await
             .map_err(|e| e.to_string())?;
+        let short = self
+            .conn
+            .execute(
+                r#"DELETE FROM sessions WHERE push_status='skipped' AND last_error='too_short'
+                   AND ended_at IS NOT NULL AND ended_at < ?"#,
+                (cutoff.as_str(),),
+            )
+            .await
+            .map_err(|e| e.to_string())?;
+        Ok(synced as u64 + short as u64)
+    }
+
+    pub async fn delete_too_short(&self, id: Option<&str>) -> Result<u64, String> {
+        let n = match id {
+            Some(id) => self
+                .conn
+                .execute(
+                    r#"DELETE FROM sessions WHERE id=? AND push_status='skipped' AND last_error='too_short'"#,
+                    (id,),
+                )
+                .await
+                .map_err(|e| e.to_string())?,
+            None => self
+                .conn
+                .execute(
+                    r#"DELETE FROM sessions WHERE push_status='skipped' AND last_error='too_short'"#,
+                    (),
+                )
+                .await
+                .map_err(|e| e.to_string())?,
+        };
+        if id.is_some() && n == 0 {
+            return Err("session cannot be deleted".into());
+        }
         Ok(n as u64)
     }
 
@@ -738,7 +772,7 @@ mod tests {
             )
             .await
             .unwrap();
-        assert_eq!(db.purge_synced(30).await.unwrap(), 1);
+        assert_eq!(db.purge_expired(30).await.unwrap(), 1);
         assert!(db.list_sessions(10).await.unwrap().is_empty());
     }
 
@@ -866,7 +900,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn purge_synced_leaves_old_skipped() {
+    async fn purge_expired_removes_old_too_short() {
         let dir = tempdir().unwrap();
         let db = TursoDb::open(dir.path().join("purge-skip.db"))
             .await
@@ -880,9 +914,61 @@ mod tests {
         db.end_session_with_policy(&row.id, started + Duration::seconds(10), &policy)
             .await
             .unwrap();
-        assert_eq!(db.purge_synced(30).await.unwrap(), 0);
-        let kept = db.get_session(&row.id).await.unwrap().unwrap();
-        assert_eq!(kept.push_status, PushStatus::Skipped);
+        assert_eq!(db.purge_expired(30).await.unwrap(), 1);
+        assert!(db.get_session(&row.id).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn purge_expired_keeps_recent_too_short() {
+        let dir = tempdir().unwrap();
+        let db = TursoDb::open(dir.path().join("purge-recent.db"))
+            .await
+            .expect("open");
+        let started = Utc::now() - Duration::days(2);
+        let row = db.open_session_at(&sample_identity(), started).await.unwrap();
+        let policy = crate::push_policy::PushPolicy {
+            min_duration_secs: 300,
+            allowlist: None,
+        };
+        db.end_session_with_policy(&row.id, started + Duration::seconds(10), &policy)
+            .await
+            .unwrap();
+        assert_eq!(db.purge_expired(30).await.unwrap(), 0);
+        assert!(db.get_session(&row.id).await.unwrap().is_some());
+    }
+
+    #[tokio::test]
+    async fn delete_too_short_only_touches_too_short() {
+        let dir = tempdir().unwrap();
+        let db = TursoDb::open(dir.path().join("delete-short.db"))
+            .await
+            .expect("open");
+        let policy = crate::push_policy::PushPolicy {
+            min_duration_secs: 300,
+            allowlist: None,
+        };
+        let mut short_ids = Vec::new();
+        for i in 0..3 {
+            let started = Utc::now() - Duration::hours(i + 1);
+            let row = db.open_session_at(&sample_identity(), started).await.unwrap();
+            db.end_session_with_policy(&row.id, started + Duration::seconds(10), &policy)
+                .await
+                .unwrap();
+            short_ids.push(row.id);
+        }
+        let started = Utc::now() - Duration::hours(5);
+        let long = db.open_session_at(&sample_identity(), started).await.unwrap();
+        db.end_session_with_policy(&long.id, started + Duration::seconds(900), &policy)
+            .await
+            .unwrap();
+
+        assert!(db.delete_too_short(Some(&long.id)).await.is_err());
+        assert_eq!(db.delete_too_short(Some(&short_ids[0])).await.unwrap(), 1);
+        assert!(db.get_session(&short_ids[0]).await.unwrap().is_none());
+        assert!(db.delete_too_short(Some(&short_ids[0])).await.is_err());
+        assert_eq!(db.delete_too_short(None).await.unwrap(), 2);
+        assert!(db.get_session(&long.id).await.unwrap().is_some());
+        assert_eq!(db.delete_too_short(None).await.unwrap(), 0);
     }
 
     #[tokio::test]

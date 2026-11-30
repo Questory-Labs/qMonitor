@@ -80,6 +80,10 @@ function actionCopy(session: RecentSession) {
   }
 }
 
+function isTooShort(session: RecentSession) {
+  return session.pushStatus === "skipped" && session.lastError === "too_short";
+}
+
 function SessionLine({ session }: { session: RecentSession }) {
   const reason = statusReason(session);
   const when = formatWhen(session.endedAt);
@@ -102,20 +106,26 @@ export function RecentSessions({
   history,
   onSync,
   onIgnore,
+  onDeleteTooShort,
 }: {
   history: RecentSession[];
   onSync: (session: RecentSession) => Promise<void>;
   onIgnore: (session: RecentSession) => Promise<void>;
+  onDeleteTooShort: (session: RecentSession | null) => Promise<void>;
 }) {
   const [selected, setSelected] = useState<RecentSession | null>(null);
-  const [busy, setBusy] = useState<"sync" | "ignore" | null>(null);
+  const [busy, setBusy] = useState<"sync" | "ignore" | "delete" | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const tooShortCount = history.filter(isTooShort).length;
 
-  async function run(kind: "sync" | "ignore") {
+  async function run(kind: "sync" | "ignore" | "delete") {
     if (!selected) return;
     setBusy(kind);
     try {
       if (kind === "sync") await onSync(selected);
-      else await onIgnore(selected);
+      else if (kind === "ignore") await onIgnore(selected);
+      else await onDeleteTooShort(selected);
       setSelected(null);
     } catch {
       // Keep the dialog open so the user can retry.
@@ -124,12 +134,46 @@ export function RecentSessions({
     }
   }
 
+  async function clearAll() {
+    setClearing(true);
+    try {
+      await onDeleteTooShort(null);
+      setConfirmClear(false);
+    } catch {
+      setClearing(false);
+      return;
+    }
+    setClearing(false);
+  }
+
+  const header = (
+    <div className="section-row">
+      <h2 className="section-label">Recent</h2>
+      {tooShortCount > 0 ? (
+        <button
+          type="button"
+          className="btn btn-danger-ghost btn-sm"
+          onClick={() => setConfirmClear(true)}
+        >
+          Clear too short
+          <span className="count-chip">{tooShortCount}</span>
+        </button>
+      ) : null}
+    </div>
+  );
+
   if (history.length === 0) {
-    return <EmptyFace title="No sessions yet" />;
+    return (
+      <>
+        {header}
+        <EmptyFace title="No sessions yet" />
+      </>
+    );
   }
 
   return (
     <>
+      {header}
       <div className="panel-outline">
         <ul className="session-list">
           {history.map((session) => {
@@ -182,6 +226,16 @@ export function RecentSessions({
             </p>
             <p className="lede">{actionCopy(selected)}</p>
             <div className="actions dialog-actions">
+              {isTooShort(selected) ? (
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  disabled={busy != null}
+                  onClick={() => void run("delete")}
+                >
+                  {busy === "delete" ? "Deleting…" : "Delete"}
+                </button>
+              ) : null}
               <button
                 type="button"
                 className="btn btn-secondary"
@@ -201,6 +255,38 @@ export function RecentSessions({
             </div>
           </>
         ) : null}
+      </Dialog>
+
+      <Dialog
+        open={confirmClear}
+        onClose={() => {
+          if (!clearing) setConfirmClear(false);
+        }}
+        title="Clear too-short sessions?"
+      >
+        <p className="lede">
+          Deletes every session under the minimum length from this device,
+          including older ones not shown here. They were never synced, so this
+          cannot be undone.
+        </p>
+        <div className="actions dialog-actions">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={clearing}
+            onClick={() => setConfirmClear(false)}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="btn btn-danger"
+            disabled={clearing}
+            onClick={() => void clearAll()}
+          >
+            {clearing ? "Deleting…" : "Delete all"}
+          </button>
+        </div>
       </Dialog>
     </>
   );

@@ -424,6 +424,22 @@ impl AppState {
         )
         .await
     }
+
+    pub async fn delete_too_short(&self, session_id: Option<String>) -> Result<(), String> {
+        self.persist_or_db(
+            |reply| PersistCmd::DeleteTooShort {
+                session_id: session_id.clone(),
+                reply,
+            },
+            || async {
+                if let Some(db) = self.db.read().await.as_ref() {
+                    db.delete_too_short(session_id.as_deref()).await?;
+                }
+                Ok(())
+            },
+        )
+        .await
+    }
 }
 
 fn commit_steam_library(

@@ -508,7 +508,6 @@ function App() {
                     <EmptyFace title="No game playing" />
                   )}
 
-                  <h2 className="section-label">Recent</h2>
                   <RecentSessions
                     history={history}
                     onSync={async (s) => {
@@ -530,6 +529,20 @@ function App() {
                           title: s.title,
                         });
                         showToast(`Not tracking ${s.title}`);
+                        await refresh();
+                      } catch (e) {
+                        showToast(String(e), true);
+                        throw e;
+                      }
+                    }}
+                    onDeleteTooShort={async (s) => {
+                      try {
+                        await invokeTimeout("delete_too_short", 4000, {
+                          sessionId: s?.id ?? null,
+                        });
+                        showToast(
+                          s ? `Deleted ${s.title}` : "Cleared too-short sessions",
+                        );
                         await refresh();
                       } catch (e) {
                         showToast(String(e), true);

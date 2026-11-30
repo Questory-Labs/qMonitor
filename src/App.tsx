@@ -537,7 +537,7 @@ function App() {
                     }}
                     onDeleteTooShort={async (s) => {
                       try {
-                        await invokeTimeout("delete_too_short", 4000, {
+                        await invokeTimeout("delete_too_short", 12000, {
                           sessionId: s?.id ?? null,
                         });
                         showToast(

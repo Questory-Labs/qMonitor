@@ -67,7 +67,7 @@ reviews:
         - PRs targeting main, master, or release run ci.yml (frontend build + cargo test)
           only. They must not publish GitHub Releases or upload installer artifacts.
         - build-artifacts.yml is reusable: optional version override for canary;
-          Windows NSIS+MSI, Linux AppImage+.deb, then Arch .pkg.tar.zst from the .deb.
+          Windows NSIS, Linux AppImage+.deb, then Arch .pkg.tar.zst from the .deb.
         Flag secrets in logs, unpinned privileged actions, and concurrency that could
         cancel an in-flight stable release (release concurrency cancel-in-progress is false).
 

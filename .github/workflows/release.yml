@@ -68,7 +68,7 @@ jobs:
 
             | Platform | Artifacts |
             |----------|-----------|
-            | Windows | NSIS (`*-setup.exe`) + MSI |
+            | Windows | NSIS (`*-setup.exe`) |
             | Linux | AppImage + `.deb` |
             | Arch | `.pkg.tar.zst` (`pacman -U`) |
           draft: false

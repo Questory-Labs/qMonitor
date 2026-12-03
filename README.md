@@ -74,7 +74,7 @@ flowchart LR
 | **Core** | Rust — process detect, identity, auth, push, DB |
 | **Data** | Embedded [Turso](https://github.com/tursodatabase/turso) outbox |
 | **Auth** | Device login (PKCE) + OS keyring for tokens |
-| **Platforms** | Windows (NSIS + MSI) · Linux (AppImage + `.deb` + Arch) |
+| **Platforms** | Windows (NSIS) · Linux (AppImage + `.deb` + Arch) |
 
 ---
 
@@ -105,7 +105,7 @@ Bundles (see `src-tauri/tauri.conf.json`):
 
 | Platform | Artifacts |
 | :--- | :--- |
-| **Windows** | NSIS (`*-setup.exe`) + MSI (`currentUser` install) |
+| **Windows** | NSIS (`*-setup.exe`, `currentUser` install) |
 | **Linux** | AppImage + `.deb` |
 | **Arch** | `.pkg.tar.zst` (CI repackages the `.deb`; see `packaging/arch/`) |
 
